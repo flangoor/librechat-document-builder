@@ -1,8 +1,10 @@
-
 import os
 import io
 import csv
 import uuid
+import re
+from datetime import datetime
+from zoneinfo import ZoneInfo
 from pathlib import PurePosixPath
 from urllib.parse import quote
 
@@ -64,6 +66,31 @@ ALLOWED_EXTENSIONS = {
 # ==========================================
 # SECURITY AND STORAGE HELPERS
 # ==========================================
+
+def build_download_filename(
+    document_type: str,
+    title: str,
+    extension: str
+):
+
+    date = datetime.now(
+        ZoneInfo("Asia/Hong_Kong")
+    ).strftime("%Y%m%d")
+
+    subject = re.sub(
+        r"[^\w-]+",
+        "_",
+        title.strip(),
+        flags=re.UNICODE
+    ).strip("_-")
+
+    subject = subject[:70] or "Untitled"
+
+    return (
+        f"{date}_{document_type}_"
+        f"{subject}_v01.{extension}"
+    )
+
 
 def check_api_key(api_key: str | None):
 
@@ -191,11 +218,16 @@ async def save_generated_file(
             detail="Storage did not return download link"
         )
 
+    download_url = make_signed_url(signed_path)
+    download_url += (
+        "&" if "?" in download_url else "?"
+    ) + f"download={quote(filename)}"
+
     return {
         "status": "generated",
         "filename": filename,
         "file_id": object_path,
-        "download_url": make_signed_url(signed_path),
+        "download_url": download_url,
         "url_expires_in_seconds": 3600
     }
 
@@ -676,7 +708,6 @@ async def extract_stored_file(
 
     })
 
-
 # ==========================================
 # REQUEST MODELS FOR OFFICE GENERATION
 # ==========================================
@@ -844,7 +875,11 @@ async def generate_word(
 
     return await save_generated_file(
 
-        f"{uuid.uuid4().hex}.docx",
+        build_download_filename(
+            "Report",
+            request.title,
+            "docx"
+        ),
 
         output.getvalue(),
 
@@ -965,14 +1000,17 @@ async def generate_excel(
 
     return await save_generated_file(
 
-        f"{uuid.uuid4().hex}.xlsx",
+        build_download_filename(
+            "Analysis",
+            request.title,
+            "xlsx"
+        ),
 
         output.getvalue(),
 
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
     )
-
 
 # ==========================================
 # GENERATE POWERPOINT PRESENTATION
@@ -1035,7 +1073,11 @@ async def generate_powerpoint(
 
     return await save_generated_file(
 
-        f"{uuid.uuid4().hex}.pptx",
+        build_download_filename(
+            "Presentation",
+            request.title,
+            "pptx"
+        ),
 
         output.getvalue(),
 
